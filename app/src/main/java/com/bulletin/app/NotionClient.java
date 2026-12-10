@@ -27,7 +27,7 @@ class NotionClient {
             // Proxies and empty responses may not contain a Notion error object.
         }
         if (message.isEmpty()) message = "Request failed. Local changes are saved.";
-        return new RejectedRequest(status, message.substring(0, Math.min(500, message.length())));
+        return new RejectedRequest(status, message);
     }
     JSONObject request(String method,String path,JSONObject body)throws Exception {
         long delay=350-(System.currentTimeMillis()-lastRequest);if(delay>0)Thread.sleep(delay);lastRequest=System.currentTimeMillis();

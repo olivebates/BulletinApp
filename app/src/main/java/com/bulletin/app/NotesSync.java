@@ -8,16 +8,17 @@ import java.io.IOException;
 final class NotesSync {
     static final class InvalidNotes extends IOException {
         InvalidNotes(List<String> failures) {
-            super(failures.get(0) + (failures.size() > 1
-                ? " (" + (failures.size() - 1) + " more rejected operations.)" : ""));
+            super(String.join("\n\n", failures));
         }
     }
 
     private static void recordRejection(List<String> failures, String operation,
             NotesModel.Page page, NotionClient.RejectedRequest error) throws IOException {
         String message = operation + " \"" + page.title + "\" — " + error.getMessage();
-        if (error.status != 400 && error.status != 404) throw new IOException(message, error);
         failures.add(message);
+        if (error.status != 400 && error.status != 404) {
+            throw new IOException(String.join("\n\n", failures), error);
+        }
     }
     private final NotesModel model;
     private final Object lock;
@@ -99,13 +100,31 @@ final class NotesSync {
                 else api.move(remote,destination);
             } catch (NotionClient.RejectedRequest error) {
                 if (reconcileArchivedDeletion(api, p, error)) continue;
-                recordRejection(failures, "TRASH".equals(move) ? "Archive" : "Move", p, error);
-                continue;
+                if ("TRASH".equals(move) || !moveAlreadyApplied(api, remote, destination, error)) {
+                    recordRejection(failures, "TRASH".equals(move) ? "Archive" : "Move", p, error);
+                    continue;
+                }
             }
             synchronized(lock){if(p.move.equals(move)){if(!"TRASH".equals(move))p.parent=move;p.move="";if("TRASH".equals(move))p.hidden=true;}save.run();}
         }
         if (!failures.isEmpty()) throw new InvalidNotes(failures);
     }
+    private boolean moveAlreadyApplied(NotionClient api, String pageId, String destination,
+            NotionClient.RejectedRequest error) throws Exception {
+        if (error.status != 400 || !error.getMessage().toLowerCase(Locale.ROOT)
+                .contains("new parent must be different from the current parent")) return false;
+        JSONObject page;
+        try {
+            page = api.request("GET", "pages/" + pageId, null);
+        } catch (NotionClient.RejectedRequest lookupError) {
+            if (lookupError.status == 400 || lookupError.status == 404) return false;
+            throw lookupError;
+        }
+        JSONObject parent = page.optJSONObject("parent");
+        if (parent == null || !"page_id".equals(parent.optString("type", "page_id"))) return false;
+        return destination.replace("-", "").equalsIgnoreCase(parent.optString("page_id").replace("-", ""));
+    }
+
     private String remoteParent(String id){NotesModel.Page p=model.pages.get(id);return p==null?id:p.notionId();}
     private void createPending(NotionClient api, Set<NotesModel.Page> changed, List<String> failures)throws Exception{
         Set<NotesModel.Page> rejected = new HashSet<>();

@@ -45,11 +45,12 @@ public final class NotesActivity extends ToolScreen {
         synchronized(store){expanded.clear();for(NotesModel.Page p:store.model.pages.values())if(p.category&&!p.collapsed)expanded.add(p.id);}
         documentTitle=null;scroll=null;bottomRows.clear();root.removeAllViews();if(editor!=null){editor.flush();editor.destroy();editor=null;}syncStatus=text(store.status,12);
         synchronized(store){if(!editing.isEmpty()){NotesModel.Page p=store.model.pages.get(editing);if(p!=null){buildEditor(p);return;}editing="";}}
-        if(store.readOnly){beigeResults=false;returnToBeige=false;}if(beigeResults){buildBeige();return;}title("Notes");root.addView(syncStatus);updateSyncStatus();handler.removeCallbacks(syncIndicator);handler.post(syncIndicator);
+        if(store.readOnly){beigeResults=false;returnToBeige=false;}if(beigeResults){buildBeige();return;}title("Notes");updateSyncStatus();handler.removeCallbacks(syncIndicator);handler.post(syncIndicator);
         scroll=new ScrollView(this);scroll.setFillViewport(arranging);scroll.setClipToPadding(false);
         if(arranging){scroll.setVerticalScrollBarEnabled(true);scroll.setHorizontalScrollBarEnabled(false);scroll.setVerticalScrollbarPosition(View.SCROLLBAR_POSITION_RIGHT);scroll.setScrollBarSize(ui.dp(30));scroll.setScrollbarFadingEnabled(false);scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_INSET);
             if(Build.VERSION.SDK_INT>=29){android.graphics.drawable.GradientDrawable thumb=new android.graphics.drawable.GradientDrawable();thumb.setColor(ui.border);thumb.setCornerRadius(ui.dp(4));android.graphics.drawable.GradientDrawable track=new android.graphics.drawable.GradientDrawable();track.setColor((ui.border&0xffffff)|0x33000000);track.setCornerRadius(ui.dp(4));scroll.setVerticalScrollbarThumbDrawable(thumb);scroll.setVerticalScrollbarTrackDrawable(track);}}
         LinearLayout list=column();list.setPadding(ui.dp(8),0,ui.dp(8),0);scroll.addView(list);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        list.addView(syncStatus);
         final ScrollView currentScroll=scroll;restoringScroll=true;currentScroll.setOnScrollChangeListener((v,x,y,ox,oy)->{if(scroll==currentScroll&&!restoringScroll)listScrollY=y;});
 
         synchronized(store){Set<String> drawn=new HashSet<>();for(NotesModel.Page p:store.model.pages.values()){NotesModel.Page parent=store.model.pages.get(p.parent);if(store.model.visible(p)&&(parent==null||!store.model.visible(parent)))addPage(list,p,0,drawn);}}

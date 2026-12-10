@@ -66,7 +66,17 @@ final class NotesStore {
     }
     private void syncWith(NotionClient api)throws Exception {new NotesSync(model,this,this::save).run(api);}
     synchronized NotesModel.Page create(String parent,String title,boolean category){NotesModel.Page p=model.create(parent,title,category);save();return p;}
-    synchronized void move(String id,String parent){if(model.descendant(parent,id))throw new IllegalArgumentException("A Category cannot be moved inside itself.");NotesModel.Page p=model.pages.get(id);p.parent=parent;p.move=parent.isEmpty()?model.parent:parent;p.selected=true;save();}
+    synchronized void move(String id, String parent) {
+        if (model.descendant(parent, id)) throw new IllegalArgumentException("A Category cannot be moved inside itself.");
+        NotesModel.Page page = model.pages.get(id);
+        String destination = parent.isEmpty() ? model.parent : parent;
+        String current = page.parent.isEmpty() ? model.parent : page.parent;
+        if (current.equals(destination)) return;
+        page.parent = parent;
+        page.move = destination;
+        page.selected = true;
+        save();
+    }
     synchronized void trash(String id){model.trash(id);save();status="Move to Trash pending sync";}
     synchronized void update(NotesModel.Page p,String title,int hue,String emoji){model.update(p,title,hue,emoji);save();}
     synchronized void setCollapsed(String id,boolean collapsed){NotesModel.Page p=model.pages.get(id);if(p!=null&&p.category){p.collapsed=collapsed;save();}}

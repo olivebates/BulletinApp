@@ -23,8 +23,40 @@ public class NotesSyncTest {
         @Override void rename(String id,String title)throws Exception{if(failRename)throw new IOException("Offline rename");renames++;titles.put(id,title);if(onRename!=null){Runnable hook=onRename;onRename=null;hook.run();}}
         @Override JSONObject markdown(String id)throws Exception{return new JSONObject().put("markdown",bodies.get(id));}
         @Override JSONObject replace(String id,String after)throws Exception{if(failWrite)throw new IOException("Offline write");writes++;bodies.put(id,after);if(onWrite!=null){Runnable hook=onWrite;onWrite=null;hook.run();}return new JSONObject().put("markdown",after);}
-        @Override void move(String id,String parent){moves.add(id+"->"+parent);parents.put(id,parent);}
+        @Override void move(String id,String parent)throws Exception{moves.add(id+"->"+parent);parents.put(id,parent);}
     }
+    @Test public void sameParentMoveClearsOnlyWhenRemoteParentMatchesAndListsOtherErrors() throws Exception {
+        NotesModel model = new NotesModel();
+        model.parent = "root";
+        NotesModel.Page introduction = model.create("root", "Introduction", false);
+        introduction.body = "Keep this text";
+        NotesModel.Page first = model.create("root", "First", false);
+        NotesModel.Page second = model.create("root", "Second", false);
+        FakeNotion api = new FakeNotion() {
+            @Override void move(String id, String parent) throws Exception {
+                throw new NotionClient.RejectedRequest(400, "New parent must be different from the current parent");
+            }
+        };
+        sync(model, api);
+        introduction.move = first.move = second.move = "root";
+        api.parents.put(first.notionId(), "elsewhere");
+        api.parents.put(second.notionId(), "elsewhere");
+        try {
+            sync(model, api);
+            fail("Expected both unmatched moves to remain pending");
+        } catch (NotesSync.InvalidNotes error) {
+            String[] messages = error.getMessage().split("\n\n");
+            assertEquals(2, messages.length);
+            assertTrue(messages[0].contains("Move \"First\""));
+            assertTrue(messages[1].contains("Move \"Second\""));
+        }
+        assertEquals("", introduction.move);
+        assertTrue(model.visible(introduction));
+        assertEquals("root", first.move);
+        assertEquals("root", second.move);
+        assertEquals("Keep this text", api.bodies.get(introduction.notionId()));
+    }
+
     @Test public void alreadyArchivedDeletionIsClearedAndOtherNotesStillUpload() throws Exception {
         NotesModel model = new NotesModel();
         model.parent = "root";
